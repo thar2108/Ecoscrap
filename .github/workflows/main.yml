@@ -1,0 +1,66 @@
+name: Build Android Debug APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Set up Java 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install npm dependencies
+        working-directory: 02_Development
+        run: npm install --no-audit --no-fund
+
+      - name: Add Android platform & sync web assets
+        working-directory: 02_Development
+        run: |
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
+          npx cap sync android
+
+      - name: Apply EcoScrap custom app logo (replace Capacitor default icon)
+        working-directory: 02_Development
+        run: |
+          chmod +x scripts/apply-icons.sh
+          bash scripts/apply-icons.sh
+          echo "Verifying replaced launcher icons:"
+          ls -lh android/app/src/main/res/mipmap-*/ic_launcher*.png
+          cmp -s assets/android-res/mipmap-xxxhdpi/ic_launcher.png android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
+          cmp -s assets/android-res/mipmap-xxxhdpi/ic_launcher_round.png android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png
+          cmp -s assets/android-res/mipmap-xxxhdpi/ic_launcher_foreground.png android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_foreground.png
+          echo "VERIFIED: EcoScrap logo icons match source assets."
+
+      - name: Build Debug APK with Gradle
+        working-directory: 02_Development/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Upload EcoScrap Debug APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: EcoScrap-debug-apk
+          path: 02_Development/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
